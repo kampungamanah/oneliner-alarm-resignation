@@ -32,10 +32,17 @@ function checkLength(candidate: string, limit: number): void {
 
 async function publish(entry: Submission): Promise<string> {
   checkLength(entry.text, entry.maxLength);
+  if (entry.text.trim() !== entry.text || /[\r\n]/.test(entry.text)) {
+    throw new Error("entry must be a single line without surrounding spaces");
+  }
   const folder = pickOutputFolder();
   await fs.mkdir(folder, { recursive: true });
   const destination = path.join(folder, entry.fileName);
-  await fs.writeFile(destination, `${entry.text}\n`, "utf8");
+  // Write to a sibling temp file first, then rename, so a crash
+  // mid-write never leaves a truncated entry.txt behind.
+  const temporary = `${destination}.tmp-${process.pid}`;
+  await fs.writeFile(temporary, `${entry.text}\n`, "utf8");
+  await fs.rename(temporary, destination);
   return destination;
 }
 
